@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CDP Control Panel</title>
+  <style>
+    :root {
+      --bg: #0d1117; --surface: #161b22; --border: #30363d;
+      --text: #e6edf3; --text2: #8b949e; --text3: #484f58;
+      --blue: #58a6ff; --green: #3fb950; --red: #f85149;
+      --yellow: #d29922; --orange: #f0883e;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; height: 100vh; }
+
+    /* ── Header ──────────────────────────────── */
+    .header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 16px; display: flex; align-items: center; gap: 14px; height: 52px;
+    }
+    .logo { font-size: 16px; font-weight: 700; color: var(--blue); white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex-shrink: 0; }
+    .dot.on { background: var(--green); }
+    .host-bar { display: flex; align-items: center; gap: 6px; flex: 1; }
+    .host-bar input {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text); padding: 8px 12px; font-size: 14px; width: 220px;
+    }
+    .host-presets { display: flex; gap: 3px; }
+    .status-label { font-size: 11px; color: var(--text2); white-space: nowrap; }
+
+    /* ── Buttons ─────────────────────────────── */
+    .b {
+      padding: 4px 10px; border-radius: 5px; border: 1px solid var(--border);
+      background: #21262d; color: var(--text); font-size: 11px; cursor: pointer;
+      white-space: nowrap; transition: background .12s;
+    }
+    .b:hover { background: var(--border); }
+    .b.g { background: #238636; border-color: #2ea043; color: #fff; }
+    .b.g:hover { background: #2ea043; }
+    .b.r { background: #da3633; border-color: var(--red); color: #fff; }
+    .b.r:hover { background: var(--red); }
+    .b.y { background: #9e6a03; border-color: var(--yellow); color: #fff; }
+    .b.y:hover { background: var(--yellow); }
+    .b.o { background: #762d0a; border-color: var(--orange); color: #fff; }
+    .b.o:hover { background: var(--orange); }
+    .b.active { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+    /* ── Layout ──────────────────────────────── */
+    .main { display: flex; height: calc(100vh - 52px - 28px); }
+
+    /* ── Sidebar ─────────────────────────────── */
+    .side {
+      width: 300px; min-width: 300px; background: var(--surface);
+      border-right: 1px solid var(--border); overflow-y: auto; padding: 8px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .p { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .pt {
+      padding: 6px 10px; font-size: 10px; font-weight: 700; color: var(--text2);
+      text-transform: uppercase; letter-spacing: .5px; border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .pb { padding: 8px 10px; }
+    .pb .r { display: flex; gap: 4px; margin-bottom: 4px; }
+    .pb .r:last-child { margin-bottom: 0; }
+    .pb input, .pb textarea {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+      color: var(--text); padding: 4px 8px; font-size: 12px; width: 100%;
+    }
+    .pb textarea { font-family: 'SF Mono', monospace; resize: vertical; min-height: 44px; font-size: 11px; }
+    .grid { display: flex; flex-wrap: wrap; gap: 3px; }
+
+    /* ── Viewer ──────────────────────────────── */
+    .viewer { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: #010409; }
+    .vtool {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 8px 12px; display: flex; align-items: center; gap: 8px; height: 44px;
+    }
+    .vtool input {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+      color: var(--text); padding: 6px 10px; font-size: 13px; flex: 1;
+    }
+    .vtool .b { padding: 6px 12px; font-size: 13px; }
+    .varea {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      position: relative; overflow: hidden; cursor: crosshair;
+    }
+    #sc { transform-origin: top left; user-select: none; -webkit-user-drag: none; transition: transform .1s; }
+    .vover {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      color: var(--text3); font-size: 13px; text-align: center; line-height: 2;
+    }
+    .fps {
+      position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.75);
+      color: var(--text2); font-size: 10px; padding: 2px 7px; border-radius: 3px;
+    }
+    .click-fx {
+      position: absolute; width: 18px; height: 18px; border: 2px solid var(--orange);
+      border-radius: 50%; pointer-events: none; animation: pulse .45s ease-out forwards;
+    }
+    @keyframes pulse { 0%{transform:translate(-50%,-50%) scale(.5);opacity:1} 100%{transform:translate(-50%,-50%) scale(2.2);opacity:0} }
+
+    /* ── Log ─────────────────────────────────── */
+    .log {
+      max-height: 140px; overflow-y: auto; font-family: 'SF Mono', monospace;
+      font-size: 10px; line-height: 1.5; padding: 6px 8px;
+    }
+    .ll { word-break: break-all; }
+    .ll.e { color: var(--red); } .ll.s { color: var(--green); } .ll.i { color: var(--blue); }
+
+    /* ── Cookie table ────────────────────────── */
+    .ct { font-size: 10px; max-height: 160px; overflow: auto; display: block; }
+    .ct table { width: 100%; border-collapse: collapse; }
+    .ct th { background: var(--surface); position: sticky; top: 0; text-align: left; padding: 3px 5px; color: var(--text2); font-weight: 600; }
+    .ct td { padding: 2px 5px; border-top: 1px solid #21262d; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ── Targets ──────────────────────────────── */
+    .tl { font-size: 11px; }
+    .ti { padding: 4px 0; border-bottom: 1px solid #21262d; cursor: pointer; }
+    .ti:hover { color: var(--blue); }
+    .ti-t { font-weight: 600; font-size: 11px; }
+    .ti-u { color: var(--text2); font-size: 10px; word-break: break-all; }
+
+    /* ── Footer ──────────────────────────────── */
+    .footer {
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 4px 16px; font-size: 10px; color: var(--text3); height: 28px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .footer kbd {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 3px;
+      padding: 0 4px; font-family: monospace; font-size: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="logo">CDP Panel</span>
+    <span class="dot" id="dot"></span>
+    <div class="host-bar">
+      <input id="host" value="192.168.100.35" placeholder="target IP — Enter to connect" />
+    </div>
+    <span class="status-label" id="stxt">disconnected</span>
+  </div>
+
+  <div class="main">
+    <div class="side">
+      <div class="p"><div class="pt">Agent</div><div class="pb">
+        <div class="r">
+          <button class="b" onclick="agentStatus()" style="flex:1">Status</button>
+          <button class="b" id="mHead" onclick="restartMode('headless')" style="flex:1">Headless</button>
+          <button class="b" id="mVis" onclick="restartMode('visible')" style="flex:1">Visible</button>
+        </div>
+        <div id="ainfo" style="font-size:10px;color:var(--text3);margin-top:2px"></div>
+      </div></div>
+
+      <div class="p"><div class="pt">Quick Actions</div><div class="pb grid">
+        <button class="b" onclick="P('title')">Title</button>
+        <button class="b" onclick="P('url')">URL</button>
+        <button class="b" onclick="P('cookies')">Cookies</button>
+        <button class="b" onclick="P('ls')">localStorage</button>
+        <button class="b" onclick="P('ss')">sessionStorage</button>
+        <button class="b" onclick="P('links')">Links</button>
+        <button class="b" onclick="P('forms')">Forms</button>
+        <button class="b" onclick="P('shot')">Screenshot</button>
+        <button class="b" onclick="P('back')">Back</button>
+        <button class="b" onclick="P('fwd')">Forward</button>
+        <button class="b" onclick="P('reload')">Reload</button>
+        <button class="b" onclick="P('html')">HTML</button>
+      </div></div>
+
+      <div class="p"><div class="pt">Keyboard</div><div class="pb">
+        <div class="r"><input id="kbd" placeholder="Type here, Enter to send" /><button class="b g" onclick="sendTxt()">Send</button></div>
+        <div class="r">
+          <button class="b" onclick="K('Enter')" style="flex:1">Enter</button>
+          <button class="b" onclick="K('Tab')" style="flex:1">Tab</button>
+          <button class="b" onclick="K('Escape')" style="flex:1">Esc</button>
+          <button class="b" onclick="K('Backspace')" style="flex:1">Bksp</button>
+        </div>
+      </div></div>
+
+      <div class="p"><div class="pt">Navigate</div><div class="pb">
+        <div class="r"><input id="nav" placeholder="https://www.naver.com" /><button class="b g" onclick="doNav()">Go</button></div>
+      </div></div>
+
+      <div class="p"><div class="pt">JS Console</div><div class="pb">
+        <textarea id="js" placeholder="document.title"></textarea>
+        <div class="r" style="margin-top:4px"><button class="b g" onclick="doEval()" style="flex:1">Run (Cmd+Enter)</button></div>
+      </div></div>
+
+      <div class="p"><div class="pt">Targets</div><div class="pb">
+        <div class="r"><button class="b" onclick="loadT()" style="flex:1">Refresh</button><button class="b g" onclick="newTab()" style="flex:1">+ New Tab</button></div>
+        <div id="tlist" class="tl"></div>
+      </div></div>
+
+      <div class="p"><div class="pt">Cookies</div><div class="pb ct" id="cpanel"></div></div>
+
+      <div class="p"><div class="pt">Log</div><div class="log" id="logA"></div></div>
+    </div>
+
+    <div class="viewer">
+      <div class="vtool">
+        <button class="b" onclick="P('back')">&#9664;</button>
+        <button class="b" onclick="P('fwd')">&#9654;</button>
+        <button class="b" onclick="P('reload')">&#8635;</button>
+        <input id="ubar" readonly />
+        <button class="b" onclick="setZoom(zm-0.1)">-</button>
+        <span id="zmLbl" style="font-size:13px;color:var(--text2);min-width:44px;text-align:center">100%</span>
+        <button class="b" onclick="setZoom(zm+0.1)">+</button>
+        <button class="b" onclick="setZoom(1)">1:1</button>
+        <button class="b" onclick="setZoom('fit')">Fit</button>
+        <span style="font-size:10px;color:var(--green)">click/scroll | Ctrl+wheel zoom</span>
+      </div>
+      <div class="varea" id="varea">
+        <img id="sc" style="display:none" />
+        <div class="vover" id="vover">Connect to start</div>
+        <div class="fps" id="fps" style="display:none">0 fps</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>Scroll: wheel | H-Scroll: <kbd>Shift</kbd>+wheel | Click: direct | Type: Keyboard panel</span>
+    <span id="coords"></span>
+  </div>
+
+<script>
+var $=function(i){return document.getElementById(i)},ws=null,cid=0,pq={},fc=0,ft=Date.now(),vW=1920,vH=1080,zm=1,zmFit=true;
+function h(){return $('host').value.trim()}
+function rw(u){return u.replace(/ws:\/\/[^/]+/,'ws://'+h()+':9223')}
+function cc(el){while(el.firstChild)el.removeChild(el.firstChild)}
+
+function L(m,c){var e=document.createElement('div');e.className='ll '+(c||'');e.textContent='['+new Date().toLocaleTimeString()+'] '+m;$('logA').appendChild(e);$('logA').scrollTop=1e6}
+
+function S(m,p){return new Promise(function(ok,no){if(!ws||ws.readyState!==1){no(new Error('not connected'));return}var id=++cid,t=setTimeout(function(){delete pq[id];no(new Error('timeout'))},15000);pq[id]={ok:ok,no:no,t:t};ws.send(JSON.stringify({id:id,method:m,params:p||{}}))})}
+
+function cf(p,m){return fetch('http://'+h()+':9224'+p,{method:m||'GET'}).then(function(r){return r.json()}).catch(function(e){L('API: '+e.message,'e');return null})}
+
+function setModeUI(m){$('mHead').className=m==='headless'?'b g':'b';$('mVis').className=m==='visible'?'b o':'b'}
+function agentStatus(){cf('/status').then(function(d){if(!d)return;$('ainfo').textContent=d.mode+' | pid:'+d.chromePid+' | '+d.uptime+'s';setModeUI(d.mode);L('Agent: '+d.mode+' pid='+d.chromePid,'i')})}
+
+function restartMode(m){L('Restart -> '+m+'...','i');cf('/restart?mode='+m,'POST').then(function(d){if(d&&d.ok){setModeUI(m);L(m+' pid='+d.chromePid,'s');if(ws)ws.close();var a=0;(function retry(){a++;L('Connect #'+a+'...','i');setTimeout(function(){doConnect();setTimeout(function(){if((!ws||ws.readyState!==1)&&a<4)retry()},2500)},a===1?3000:2000)})()}})}
+
+function agentKill(){if(!confirm('Kill?'))return;cf('/kill','POST');L('Killed','e');doDisconnect()}
+
+function onMsg(ev){var d=JSON.parse(ev.data);if(d.id&&pq[d.id]){clearTimeout(pq[d.id].t);pq[d.id].ok(d);delete pq[d.id];return}
+if(d.method==='Page.screencastFrame'){var img=$('sc');img.src='data:image/jpeg;base64,'+d.params.data;img.style.display='block';$('vover').style.display='none';var m=d.params.metadata;if(m){var nw=m.deviceWidth||1920,nh=m.deviceHeight||1080;if(nw!==vW||nh!==vH){vW=nw;vH=nh;autoFit()}}S('Page.screencastFrameAck',{sessionId:d.params.sessionId}).catch(function(){});fc++;var n=Date.now();if(n-ft>=1000){$('fps').textContent=fc+' fps';$('fps').style.display='block';fc=0;ft=n}return}
+if(d.method==='Page.frameNavigated'&&d.params&&d.params.frame){$('ubar').value=d.params.frame.url;L('Nav: '+d.params.frame.url,'i')}}
+
+function onCls(){$('dot').classList.remove('on');$('stxt').textContent='disconnected';$('sc').style.display='none';$('vover').style.display='block';$('fps').style.display='none'}
+
+function doConnect(){doDisconnect();fetch('http://'+h()+':9224/targets').then(function(r){return r.json()}).then(function(t){if(!Array.isArray(t)){L('Bad targets','e');return}var p=t.find(function(x){return x.type==='page'});if(!p){L('No page target','e');return}L('Connecting...','i');ws=new WebSocket(rw(p.webSocketDebuggerUrl));ws.onopen=function(){$('dot').classList.add('on');$('stxt').textContent='connected';L('Connected','s');S('Page.enable');S('Runtime.enable');S('Network.enable');S('Page.startScreencast',{format:'jpeg',quality:80,maxWidth:1920,maxHeight:1080,everyNthFrame:1}).catch(function(){});agentStatus();setTimeout(autoFit,500);S('Runtime.evaluate',{expression:'location.href',returnByValue:true}).then(function(r){if(r.result&&r.result.result)$('ubar').value=r.result.result.value||''}).catch(function(){})};ws.onmessage=onMsg;ws.onclose=onCls;ws.onerror=function(){L('WS error','e')}}).catch(function(e){L('Failed: '+e.message,'e')})}
+
+function doDisconnect(){if(ws){ws.close();ws=null}$('dot').classList.remove('on');$('stxt').textContent='disconnected'}
+
+/* ── Zoom ───────────────────────────────────── */
+function setZoom(v){
+  var img=$('sc'),area=$('varea');
+  if(v==='fit'){zmFit=true;var ar=area.getBoundingClientRect();zm=Math.min(ar.width/vW,ar.height/vH);if(zm>1)zm=1}
+  else{zmFit=false;zm=Math.max(0.25,Math.min(4,v))}
+  img.style.width=vW+'px';img.style.height=vH+'px';
+  img.style.transform='scale('+zm+')';
+  img.style.maxWidth='none';img.style.maxHeight='none';
+  area.style.overflow=zm>Math.min(area.getBoundingClientRect().width/vW,area.getBoundingClientRect().height/vH)?'auto':'hidden';
+  $('zmLbl').textContent=Math.round(zm*100)+'%';
+}
+function autoFit(){if(zmFit)setZoom('fit')}
+window.addEventListener('resize',autoFit);
+
+/* ── Mouse click on screencast ─────────────── */
+$('varea').addEventListener('click',function(e){var img=$('sc');if(img.style.display==='none')return;var r=img.getBoundingClientRect(),rx=(e.clientX-r.left)/r.width,ry=(e.clientY-r.top)/r.height;if(rx<0||rx>1||ry<0||ry>1)return;var x=Math.round(rx*vW),y=Math.round(ry*vH);var fx=document.createElement('div');fx.className='click-fx';fx.style.left=(e.clientX-$('varea').getBoundingClientRect().left)+'px';fx.style.top=(e.clientY-$('varea').getBoundingClientRect().top)+'px';$('varea').appendChild(fx);setTimeout(function(){fx.remove()},500);$('coords').textContent=x+', '+y;S('Input.dispatchMouseEvent',{type:'mousePressed',x:x,y:y,button:'left',clickCount:1}).catch(function(){});S('Input.dispatchMouseEvent',{type:'mouseReleased',x:x,y:y,button:'left',clickCount:1}).catch(function(){})});
+
+/* ── Mouse wheel → remote scroll ───────────── */
+$('varea').addEventListener('wheel',function(e){e.preventDefault();var img=$('sc');if(img.style.display==='none')return;var r=img.getBoundingClientRect(),rx=(e.clientX-r.left)/r.width,ry=(e.clientY-r.top)/r.height;var x=Math.round(Math.min(Math.max(rx,0),1)*vW),y=Math.round(Math.min(Math.max(ry,0),1)*vH);var dx=e.deltaX||(e.shiftKey?e.deltaY:0),dy=e.shiftKey?0:e.deltaY;S('Input.dispatchMouseEvent',{type:'mouseWheel',x:x,y:y,deltaX:dx,deltaY:dy}).catch(function(){})},{passive:false});
+
+/* ── Keyboard ──────────────────────────────── */
+function sendTxt(){var t=$('kbd').value;if(!t)return;S('Input.insertText',{text:t}).then(function(){L('Typed: '+t,'s');$('kbd').value=''}).catch(function(e){L(e.message,'e')})}
+function K(k){var m={Enter:13,Tab:9,Escape:27,Backspace:8};S('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:m[k]||0,nativeVirtualKeyCode:m[k]||0}).catch(function(){});S('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k}).catch(function(){});L('Key: '+k,'i')}
+$('kbd').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendTxt()}});
+
+/* ── Presets ────────────────────────────────── */
+function P(a){var F={
+title:function(){S('Runtime.evaluate',{expression:'document.title',returnByValue:true}).then(function(r){L('Title: '+(r.result.result.value||''),'s')}).catch(function(e){L(e.message,'e')})},
+url:function(){S('Runtime.evaluate',{expression:'location.href',returnByValue:true}).then(function(r){L('URL: '+(r.result.result.value||''),'s')}).catch(function(e){L(e.message,'e')})},
+cookies:function(){doGetCookies()},
+ls:function(){S('Runtime.evaluate',{expression:'JSON.stringify(Object.entries(localStorage))',returnByValue:true}).then(function(r){var d=JSON.parse(r.result.result.value||'[]');L('localStorage: '+d.length+' items','s');d.forEach(function(kv){L('  '+kv[0]+' = '+kv[1].slice(0,80),'i')})}).catch(function(e){L(e.message,'e')})},
+ss:function(){S('Runtime.evaluate',{expression:'JSON.stringify(Object.entries(sessionStorage))',returnByValue:true}).then(function(r){var d=JSON.parse(r.result.result.value||'[]');L('sessionStorage: '+d.length+' items','s');d.forEach(function(kv){L('  '+kv[0]+' = '+kv[1].slice(0,80),'i')})}).catch(function(e){L(e.message,'e')})},
+links:function(){S('Runtime.evaluate',{expression:'JSON.stringify(Array.from(document.querySelectorAll("a[href]")).slice(0,30).map(function(a){return{t:a.textContent.trim().slice(0,40),h:a.href}}))',returnByValue:true}).then(function(r){var l=JSON.parse(r.result.result.value||'[]');L('Links: '+l.length,'s');l.forEach(function(x){L('  '+x.t+' -> '+x.h,'i')})}).catch(function(e){L(e.message,'e')})},
+forms:function(){S('Runtime.evaluate',{expression:'JSON.stringify(Array.from(document.querySelectorAll("input,select,textarea")).slice(0,20).map(function(el){return{tag:el.tagName,type:el.type,name:el.name,val:el.value.slice(0,50)}}))',returnByValue:true}).then(function(r){var f=JSON.parse(r.result.result.value||'[]');L('Fields: '+f.length,'s');f.forEach(function(x){L('  <'+x.tag+' type='+x.type+' name='+x.name+'> = "'+x.val+'"','i')})}).catch(function(e){L(e.message,'e')})},
+shot:function(){doShot()},
+back:function(){S('Runtime.evaluate',{expression:'history.back()',returnByValue:false}).catch(function(){});L('Back','i')},
+fwd:function(){S('Runtime.evaluate',{expression:'history.forward()',returnByValue:false}).catch(function(){});L('Forward','i')},
+reload:function(){S('Page.reload').catch(function(){});L('Reload','i')},
+html:function(){S('Runtime.evaluate',{expression:'document.documentElement.outerHTML.slice(0,2000)',returnByValue:true}).then(function(r){L('HTML:\n'+(r.result.result.value||''),'s')}).catch(function(e){L(e.message,'e')})}
+};if(F[a])F[a]()}
+
+function doNav(){var u=$('nav').value.trim();if(!u)return;L('Nav: '+u,'i');S('Page.navigate',{url:u}).catch(function(e){L(e.message,'e')})}
+
+function doEval(){var x=$('js').value.trim();if(!x)return;S('Runtime.evaluate',{expression:x,returnByValue:true}).then(function(r){var v=r.result&&r.result.result&&r.result.result.value,d=r.result&&r.result.result&&r.result.result.description;L('-> '+(v!==undefined?JSON.stringify(v):d||'(void)'),'s')}).catch(function(e){L(e.message,'e')})}
+
+function doGetCookies(){S('Network.getAllCookies').then(function(r){var c=(r.result&&r.result.cookies)||[];L('Cookies: '+c.length,'s');var p=$('cpanel');cc(p);if(!c.length){var x=document.createElement('div');x.textContent='No cookies';x.style.color='var(--text3)';p.appendChild(x);return}var t=document.createElement('table'),th=document.createElement('thead'),hr=document.createElement('tr');['Domain','Name','Value','Http','Sec'].forEach(function(h){var td=document.createElement('th');td.textContent=h;hr.appendChild(td)});th.appendChild(hr);t.appendChild(th);var tb=document.createElement('tbody');c.forEach(function(ck){var tr=document.createElement('tr');[ck.domain,ck.name,ck.value.slice(0,25),ck.httpOnly?'Y':'',ck.secure?'Y':''].forEach(function(v,i){var td=document.createElement('td');td.textContent=v;if(i===2)td.title=ck.value;tr.appendChild(td)});tb.appendChild(tr)});t.appendChild(tb);p.appendChild(t)}).catch(function(e){L('Cookies: '+e.message,'e')})}
+
+function doShot(){S('Page.captureScreenshot',{format:'png'}).then(function(r){var d=r.result&&r.result.data;if(!d){L('No data','e');return}var a=document.createElement('a');a.href='data:image/png;base64,'+d;a.download='shot-'+Date.now()+'.png';a.click();L('Screenshot saved','s')}).catch(function(e){L(e.message,'e')})}
+
+function loadT(){fetch('http://'+h()+':9224/targets').then(function(r){return r.json()}).then(function(t){if(!Array.isArray(t))return;var l=$('tlist');cc(l);t.forEach(function(x){var d=document.createElement('div');d.className='ti';var tt=document.createElement('div');tt.className='ti-t';tt.textContent='['+x.type+'] '+(x.title||'');var tu=document.createElement('div');tu.className='ti-u';tu.textContent=x.url;d.appendChild(tt);d.appendChild(tu);d.addEventListener('click',function(){doDisconnect();ws=new WebSocket(rw(x.webSocketDebuggerUrl));ws.onopen=function(){$('dot').classList.add('on');$('stxt').textContent='connected';S('Page.enable');S('Runtime.enable');S('Network.enable');S('Page.startScreencast',{format:'jpeg',quality:60,maxWidth:1280,maxHeight:800,everyNthFrame:1}).catch(function(){})};ws.onmessage=onMsg;ws.onclose=onCls});l.appendChild(d)});L('Targets: '+t.length,'i')}).catch(function(e){L(e.message,'e')})}
+
+function newTab(){var u=prompt('URL for new tab:','https://www.google.com');if(!u)return;S('Target.createTarget',{url:u}).then(function(r){L('New tab: '+u,'s');setTimeout(loadT,1000)}).catch(function(e){L('New tab: '+e.message,'e')})}
+
+$('host').addEventListener('keydown',function(e){if(e.key==='Enter')doConnect()});
+$('nav').addEventListener('keydown',function(e){if(e.key==='Enter')doNav()});
+$('js').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.metaKey)doEval()});
+</script>
+</body>
+</html>
