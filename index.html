@@ -87,7 +87,7 @@
       flex: 1; display: flex; align-items: center; justify-content: center;
       position: relative; overflow: hidden; cursor: crosshair;
     }
-    #sc { transform-origin: top left; user-select: none; -webkit-user-drag: none; transition: transform .1s; }
+    #sc { user-select: none; -webkit-user-drag: none; display: block; }
     .vover {
       position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
       color: var(--text3); font-size: 13px; text-align: center; line-height: 2;
@@ -258,12 +258,13 @@ function doDisconnect(){if(ws){ws.close();ws=null}$('dot').classList.remove('on'
 /* ── Zoom ───────────────────────────────────── */
 function setZoom(v){
   var img=$('sc'),area=$('varea');
-  if(v==='fit'){zmFit=true;var ar=area.getBoundingClientRect();zm=Math.min(ar.width/vW,ar.height/vH);if(zm>1)zm=1}
-  else{zmFit=false;zm=Math.max(0.25,Math.min(4,v))}
-  img.style.width=vW+'px';img.style.height=vH+'px';
-  img.style.transform='scale('+zm+')';
-  img.style.maxWidth='none';img.style.maxHeight='none';
-  area.style.overflow=zm>Math.min(area.getBoundingClientRect().width/vW,area.getBoundingClientRect().height/vH)?'auto':'hidden';
+  var ar=area.getBoundingClientRect();
+  var fitZm=Math.min(ar.width/vW,ar.height/vH,1);
+  if(v==='fit'){zmFit=true;zm=fitZm}
+  else{zmFit=false;zm=Math.max(0.1,Math.min(4,v))}
+  img.style.width=Math.round(vW*zm)+'px';
+  img.style.height=Math.round(vH*zm)+'px';
+  area.style.overflow=zm>fitZm?'auto':'hidden';
   $('zmLbl').textContent=Math.round(zm*100)+'%';
 }
 function autoFit(){if(zmFit)setZoom('fit')}
